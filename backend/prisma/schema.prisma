@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PROCESSING
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  MIDTRANS
+  BANK_TRANSFER
+  E_WALLET
+  COD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum ShipmentStatus {
+  PREPARING
+  PACKED
+  SHIPPED
+  IN_TRANSIT
+  DELIVERED
+}
+
+// ==========================================
+// 1. USERS
+// ==========================================
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole @default(CUSTOMER)
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart     Cart?
+  orders   Order[]
+  reviews  Review[]
+  pcBuilds PcBuild[]
+
+  @@map("users")
+}
+
+// ==========================================
+// 2. CATEGORIES
+// ==========================================
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  products Product[]
+
+  @@map("categories")
+}
+
+// ==========================================
+// 3. PRODUCTS
+// ==========================================
+
+model Product {
+  id          Int      @id @default(autoincrement())
+  categoryId  Int
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  price       Decimal  @db.Decimal(15, 2)
+  stock       Int      @default(0)
+  brand       String?
+  image       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category          Category           @relation(fields: [categoryId], references: [id])
+  cartItems         CartItem[]
+  orderItems        OrderItem[]
+  reviews           Review[]
+  productComponents ProductComponent[]
+  pcBuildItems      PcBuildItem[]
+
+  @@index([categoryId])
+  @@map("products")
+}
+
+// ==========================================
+// 4. CARTS
+// ==========================================
+
+model Cart {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+// ==========================================
+// 5. CART ITEMS
+// ==========================================
+
+model CartItem {
+  id        Int @id @default(autoincrement())
+  cartId    Int
+  productId Int
+  quantity  Int @default(1)
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([cartId, productId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+// ==========================================
+// 6. ORDERS
+// ==========================================
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  userId          Int
+  orderNumber     String      @unique
+  totalPrice      Decimal     @db.Decimal(15, 2)
+  status          OrderStatus @default(PENDING)
+  shippingAddress String      @db.Text
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  shipment Shipment?
+
+  user    User        @relation(fields: [userId], references: [id])
+  items   OrderItem[]
+  payment Payment?
+  reviews Review[]
+
+  @@index([userId])
+  @@map("orders")
+}
+
+// ==========================================
+// 7. ORDER ITEMS
+// ==========================================
+
+model OrderItem {
+  id          Int     @id @default(autoincrement())
+  orderId     Int
+  productId   Int
+  productName String
+  price       Decimal @db.Decimal(15, 2)
+  quantity    Int
+  subtotal    Decimal @db.Decimal(15, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+// ==========================================
+// 8. PAYMENTS
+// ==========================================
+
+model Payment {
+  id         Int           @id @default(autoincrement())
+  orderId    Int           @unique
+  method     PaymentMethod
+  amount     Decimal       @db.Decimal(15, 2)
+  status     PaymentStatus @default(PENDING)
+  paidAt     DateTime?
+  proofImage String?
+  createdAt  DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+// ==========================================
+// 9. REVIEWS
+// ==========================================
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  productId Int
+  orderId   Int
+  rating    Int
+  comment   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+  order   Order   @relation(fields: [orderId], references: [id])
+
+  @@unique([userId, productId, orderId])
+  @@index([productId])
+  @@index([orderId])
+  @@map("reviews")
+}
+
+// ==========================================
+// 10. COMPONENT TYPES
+// ==========================================
+
+model ComponentType {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  productComponents ProductComponent[]
+  pcBuildItems      PcBuildItem[]
+
+  @@map("component_types")
+}
+
+// ==========================================
+// 11. PRODUCT COMPONENTS
+// ==========================================
+
+model ProductComponent {
+  id              Int @id @default(autoincrement())
+  productId       Int
+  componentTypeId Int
+
+  product       Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  componentType ComponentType @relation(fields: [componentTypeId], references: [id])
+
+  @@unique([productId, componentTypeId])
+  @@index([componentTypeId])
+  @@map("product_components")
+}
+
+// ==========================================
+// 12. PC BUILDS
+// ==========================================
+
+model PcBuild {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items PcBuildItem[]
+
+  @@index([userId])
+  @@map("pc_builds")
+}
+
+// ==========================================
+// 13. PC BUILD ITEMS
+// ==========================================
+
+model PcBuildItem {
+  id              Int @id @default(autoincrement())
+  buildId         Int
+  productId       Int
+  componentTypeId Int
+  quantity        Int @default(1)
+
+  build         PcBuild       @relation(fields: [buildId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id])
+  componentType ComponentType @relation(fields: [componentTypeId], references: [id])
+
+  @@unique([buildId, componentTypeId])
+  @@index([productId])
+  @@index([componentTypeId])
+  @@map("pc_build_items")
+}
+
+// ==========================================
+// 14. Shipment
+// ==========================================
+
+model Shipment {
+  id             String         @id @default(cuid())
+  orderId        Int            @unique
+  trackingNumber String         @unique
+  courier        String?
+  status         ShipmentStatus @default(PREPARING)
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  order     Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  histories ShipmentHistory[]
+
+  @@map("shipments")
+}
+
+// ==========================================
+// 15. Shipment History
+// ==========================================
+
+model ShipmentHistory {
+  id         String         @id @default(cuid())
+  shipmentId String
+  status     ShipmentStatus
+  note       String?
+  createdAt  DateTime       @default(now())
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@map("shipment_histories")
+}
